@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>লোডশেডিং</title>
+<meta name="claude:search" content="A Bangla hide-and-find game set in a dark house during a power cut. Walk with a candle to find household items, shield the flame from gusts of wind, and finish before the candle melts.">
+<style>
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);color-scheme:dark;--bg:#07060a;--ink:#f6e7c8;--btn:#c97a1e}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,sans-serif;text-align:center}
+main{max-width:420px;margin:auto;padding:8px}
+h1{margin:4px 0}
+p{margin:6px 0;min-height:1.4em}
+canvas{width:100%;max-height:66vh;object-fit:contain;touch-action:none;display:block}
+button{font:700 1.05rem system-ui;background:var(--btn);color:#fff;border:0;border-radius:10px;padding:10px 22px;margin:4px;touch-action:none;user-select:none;-webkit-user-select:none}
+</style>
+</head>
+<body>
+<main>
+<h1>লোডশেডিং</h1>
+<p id="hud">কারেন্ট গেছে! মোমবাতি নিয়ে জিনিস খুঁজুন।</p>
+<canvas id="c" width="360" height="480"></canvas>
+<button id="go">খেলা শুরু</button><button id="hand">✋ আগলে রাখুন</button>
+<p>ঘরে আঙুল চেপে ধরে হাঁটুন (বা অ্যারো কী)। বাতাস এলে ✋ চেপে ধরুন (বা স্পেস)।</p>
+</main>
+<script>
+const $=id=>document.getElementById(id),g=$('c').getContext('2d');
+const bn=n=>String(Math.ceil(n)).replace(/\d/g,d=>'০১২৩৪৫৬৭৮৯'[d]);
+const all=[['🔑','চাবি'],['👓','চশমা'],['📱','ফোন'],['🪭','হাতপাখা'],['🔦','টর্চ'],['🧸','পুতুল'],['📕','বই'],['☂️','ছাতা']];
+const furn=[[30,60,90,55,'খাট'],[240,40,80,70,'আলমারি'],[140,180,80,60,'টেবিল'],[30,310,60,90,'সোফা'],[250,300,80,55,'আলনা']];
+let p,items,wax,level=1,on=false,wind=0,nextWind,shield=false,target=null,keys={},last=0;
+const hit=(x,y,r)=>furn.some(([a,b,w,h])=>x>a-r&&x<a+w+r&&y>b-r&&y<b+h+r);
+function start(){
+  p={x:180,y:440};wax=Math.max(30,65-level*5);wind=0;nextWind=5;on=true;target=null;keys={};
+  items=[...all].sort(()=>Math.random()-.5).slice(0,Math.min(8,2+level)).map(([e,n])=>{let x,y;do{x=25+Math.random()*310;y=25+Math.random()*390}while(hit(x,y,12));return{e,n,x,y}});
+  $('go').hidden=true;
+}
+function end(win){
+  on=false;shield=false;$('go').hidden=false;
+  $('hud').textContent=win?'কারেন্ট এসেছে! সব পেয়েছেন 🎉':'মোমবাতি শেষ! আবার চেষ্টা করুন।';
+  $('go').textContent=win?'পরের লেভেল':'আবার খেলুন';if(win)level++;
+}
+function update(dt){
+  nextWind-=dt;wind-=dt;
+  if(nextWind<=0){wind=2.2;nextWind=Math.max(4,9-level)+Math.random()*3}
+  wax-=dt*(wind>0&&!shield?7:1);
+  let dx=(keys.ArrowRight||0)-(keys.ArrowLeft||0),dy=(keys.ArrowDown||0)-(keys.ArrowUp||0);
+  if(target){const x=target.x-p.x,y=target.y-p.y;if(Math.hypot(x,y)>4){dx=x;dy=y}}
+  const d=Math.hypot(dx,dy);
+  if(d){const s=(shield?45:105)*dt/d,nx=p.x+dx*s,ny=p.y+dy*s;
+    if(!hit(nx,p.y,9))p.x=Math.max(10,Math.min(350,nx));
+    if(!hit(p.x,ny,9))p.y=Math.max(10,Math.min(470,ny));}
+  items=items.filter(i=>Math.hypot(i.x-p.x,i.y-p.y)>22);
+  $('hud').textContent=wind>0?'💨 বাতাস! মোম আগলান!':'লেভেল '+bn(level)+' · মোম '+bn(Math.max(0,wax))+' · খুঁজুন: '+items.map(i=>i.n).join(', ');
+  if(!items.length)end(true);else if(wax<=0)end(false);
+}
+function draw(t){
+  g.fillStyle='#6b4a32';g.fillRect(0,0,360,480);
+  g.textAlign='center';g.textBaseline='middle';g.font='15px system-ui';
+  furn.forEach(([x,y,w,h,n])=>{g.fillStyle='#3c2417';g.fillRect(x,y,w,h);g.fillStyle='#d9b98a';g.fillText(n,x+w/2,y+h/2)});
+  if(!p)return;
+  g.font='24px system-ui';(items||[]).forEach(i=>g.fillText(i.e,i.x,i.y));
+  g.fillText('🧍',p.x,p.y);g.fillText('🕯️',p.x+17,p.y-4);
+  if(shield)g.fillText('✋',p.x+30,p.y);
+  if(on){
+    const f=wind>0&&!shield?Math.random()*18:Math.sin(t/90)*3;
+    const r=Math.max(25,45+Math.min(wax,50)-(shield?20:0)+f);
+    const l=g.createRadialGradient(p.x,p.y,r*.2,p.x,p.y,r);
+    l.addColorStop(0,'#ffb34718');l.addColorStop(.7,'#04030699');l.addColorStop(1,'#040306fc');
+    g.fillStyle=l;g.fillRect(0,0,360,480);
+  }
+}
+function loop(t){const dt=Math.min((t-last)/1000,.05)||0;last=t;if(on&&!document.hidden)update(dt);draw(t);requestAnimationFrame(loop)}
+const c=$('c');
+const aim=e=>{const r=c.getBoundingClientRect(),s=Math.min(r.width/360,r.height/480);target={x:(e.clientX-r.left-(r.width-360*s)/2)/s,y:(e.clientY-r.top-(r.height-480*s)/2)/s}};
+c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);aim(e)};
+c.onpointermove=e=>{if(target)aim(e)};
+c.onpointerup=c.onpointercancel=()=>target=null;
+const h=$('hand');h.onpointerdown=e=>{h.setPointerCapture(e.pointerId);shield=true};h.onpointerup=h.onpointercancel=()=>shield=false;
+onkeydown=e=>{if(e.key==' '){e.preventDefault();shield=true}else if(e.key.startsWith('Arrow')){e.preventDefault();keys[e.key]=1}};
+onkeyup=e=>{if(e.key==' ')shield=false;else keys[e.key]=0};
+$('go').onclick=start;
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
